@@ -55,8 +55,6 @@ Required repository secrets:
 - `AMO_JWT_ISSUER`: Mozilla Add-ons API JWT issuer.
 - `AMO_JWT_SECRET`: Mozilla Add-ons API JWT secret.
 
-The workflow uploads the unsigned `.zip` source package before submitting it to AMO. Listed submissions are reviewed by AMO asynchronously, so the workflow does not wait for approval or upload a signed `.xpi` artifact.
-
 ## Permissions
 
 - `tabs`: read and close tabs, track tab activation.
