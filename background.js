@@ -79,9 +79,17 @@ async function closeExpiredTabs() {
     return 0;
   }
 
+  return closeTabs(expiredTabIds);
+}
+
+async function closeTabs(tabIds, recheckPinned = false) {
   let closed = 0;
-  for (const tabId of expiredTabIds) {
+  for (const tabId of tabIds) {
     try {
+      if (recheckPinned && (await browser.tabs.get(tabId)).pinned) {
+        continue;
+      }
+
       await browser.tabs.remove(tabId);
       closed += 1;
     } catch (error) {
@@ -92,22 +100,9 @@ async function closeExpiredTabs() {
   return closed;
 }
 
-async function markClosableTabsOverdue() {
-  const settings = await getSettings();
-  const tabs = await browser.tabs.query({});
-  const overdueAt = Date.now() - settings.timeoutHours * 60 * 60 * 1000;
-
-  await Promise.all(tabs.map((tab) => {
-    if (typeof tab.id !== "number" || tab.pinned) {
-      return undefined;
-    }
-    return browser.sessions.setTabValue(tab.id, LAST_ACTIVATED_KEY, overdueAt);
-  }));
-}
-
-async function markOverdueAndClean() {
-  await markClosableTabsOverdue();
-  return closeExpiredTabs();
+async function getUnpinnedTabIds() {
+  const tabs = await browser.tabs.query({ pinned: false });
+  return tabs.filter((tab) => typeof tab.id === "number").map((tab) => tab.id);
 }
 
 async function getStatus() {
@@ -164,8 +159,16 @@ browser.runtime.onMessage.addListener((message) => {
     return getStatus();
   }
 
-  if (message.type === "mark-overdue-and-clean") {
-    return markOverdueAndClean().then((closedCount) => ({ closedCount }));
+  if (message.type === "close-overdue") {
+    return closeExpiredTabs().then((closedCount) => ({ closedCount }));
+  }
+
+  if (message.type === "get-unpinned-tab-ids") {
+    return getUnpinnedTabIds();
+  }
+
+  if (message.type === "close-unpinned" && Array.isArray(message.tabIds)) {
+    return closeTabs(message.tabIds.filter(Number.isInteger), true).then((closedCount) => ({ closedCount }));
   }
 
   return undefined;

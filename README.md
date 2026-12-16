@@ -32,7 +32,8 @@ The toolbar popup shows:
 - Number of open tabs.
 - Number of tracked tabs.
 - Number of overdue closable tabs.
-- A `Close all unpinned tabs now` button that marks unpinned tabs overdue and immediately runs cleanup.
+- A `Close overdue tabs now` button that runs the same cleanup as the automatic timer.
+- A `Close all unpinned tabs` button that asks for confirmation and shows how many tabs it will close across all windows, including tabs that are not overdue.
 
 ## Temporary Installation
 

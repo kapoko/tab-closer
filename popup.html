@@ -29,7 +29,15 @@
                 <dd id="overdue-count">...</dd>
             </div>
         </dl>
-        <button id="clean-now" type="button">Close all unpinned tabs now</button>
+        <div id="cleanup-actions" class="cleanup-actions">
+            <button id="close-overdue" class="primary-button" type="button">Close overdue tabs now</button>
+            <button id="close-unpinned" class="secondary-button" type="button">Close all unpinned tabs</button>
+        </div>
+        <div id="close-unpinned-confirmation" hidden>
+            <p id="close-unpinned-prompt"></p>
+            <button id="cancel-close-unpinned" type="button" aria-describedby="close-unpinned-prompt">Cancel</button>
+            <button id="confirm-close-unpinned" type="button" aria-describedby="close-unpinned-prompt">Close tabs</button>
+        </div>
         <p id="status" class="status" role="status"></p>
         <a href="options.html" target="_blank">Settings</a>
     </main>

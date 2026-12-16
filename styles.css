@@ -71,6 +71,28 @@ button {
   font-weight: 700;
 }
 
+.cleanup-actions:not([hidden]) {
+  display: grid;
+  gap: 4px;
+}
+
+.primary-button,
+.secondary-button {
+  border: 1px solid ButtonBorder;
+  border-radius: 4px;
+}
+
+.primary-button:enabled {
+  border-color: AccentColor;
+  background: AccentColor;
+  color: AccentColorText;
+}
+
+.secondary-button {
+  background: transparent;
+  font-weight: 400;
+}
+
 .status {
   min-height: 1.4em;
   margin: 0;
