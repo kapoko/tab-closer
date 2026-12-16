@@ -48,7 +48,7 @@ Temporary add-ons are removed when Firefox restarts. Package and sign the extens
 
 ## Release Automation
 
-GitHub Actions packages the extension and submits it to AMO when you push a version tag like `v1.0.0`, or when you run the workflow manually from GitHub's Actions tab.
+Push a version tag matching `manifest.json` on `main` (e.g. `v1.2.0`), or enter it in a manual run. GitHub Actions submits the extension to AMO with release notes from the commits since the previous tag.
 
 Required repository secrets:
 

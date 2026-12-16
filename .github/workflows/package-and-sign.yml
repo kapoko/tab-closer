@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (for example, v1.2.0)
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -16,15 +21,16 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Read extension version
-        id: manifest
-        run: |
-          VERSION=$(node -p "JSON.parse(require('fs').readFileSync('manifest.json', 'utf8')).version")
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-      - name: Validate manifest JSON
-        run: node -e "JSON.parse(require('fs').readFileSync('manifest.json', 'utf8'))"
+      - name: Generate release notes from the tag
+        id: release
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: node .github/scripts/generate-release-notes.cjs "$RELEASE_TAG" "$RUNNER_TEMP" >> "$GITHUB_OUTPUT"
 
       - name: Check JavaScript syntax
         run: |
@@ -56,16 +62,16 @@ jobs:
         run: |
           mkdir -p dist/artifacts
           cd dist/source
-          zip -r "../artifacts/tab-closer-${{ steps.manifest.outputs.version }}.zip" .
+          zip -r "../artifacts/tab-closer-${{ steps.release.outputs.version }}.zip" .
 
       - name: Show unsigned zip contents
-        run: unzip -l "dist/artifacts/tab-closer-${{ steps.manifest.outputs.version }}.zip"
+        run: unzip -l "dist/artifacts/tab-closer-${{ steps.release.outputs.version }}.zip"
 
       - name: Upload unsigned package
         uses: actions/upload-artifact@v7
         with:
-          name: tab-closer-unsigned-${{ steps.manifest.outputs.version }}
-          path: dist/artifacts/tab-closer-${{ steps.manifest.outputs.version }}.zip
+          name: tab-closer-unsigned-${{ steps.release.outputs.version }}
+          path: dist/artifacts/tab-closer-${{ steps.release.outputs.version }}.zip
           if-no-files-found: error
 
       - name: Submit extension to AMO
@@ -74,8 +80,8 @@ jobs:
             --source-dir dist/source \
             --artifacts-dir dist/artifacts \
             --channel listed \
-            --amo-metadata amo-metadata.json \
-            --approval-timeout 20700000 \
+            --amo-metadata "$RUNNER_TEMP/amo-metadata.json" \
+            --approval-timeout 0 \
             --api-key "$AMO_JWT_ISSUER" \
             --api-secret "$AMO_JWT_SECRET"
         env:
