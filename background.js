@@ -5,6 +5,7 @@ const DEFAULT_SETTINGS = {
 const ALARM_NAME = "tab-closer-check";
 const CHECK_INTERVAL_MINUTES = 5;
 const LAST_ACTIVATED_KEY = "lastActivatedAt";
+const lastActivationByTab = new Map();
 
 async function getSettings() {
   const stored = await browser.storage.local.get(DEFAULT_SETTINGS);
@@ -34,60 +35,53 @@ async function ensureTabTracked(tab, now = Date.now()) {
   }
 
   const lastActivatedAt = await getLastActivatedAt(tab.id);
-  if (!Number.isFinite(lastActivatedAt)) {
-    await setTabTouched(tab.id, now);
+  if (Number.isFinite(lastActivatedAt)) {
+    return lastActivatedAt;
   }
+
+  const initialActivation = lastActivationByTab.get(tab.id) ?? now;
+  await setTabTouched(tab.id, initialActivation);
+  return initialActivation;
 }
 
 async function getLastActivatedAt(tabId) {
+  let stored;
   try {
-    return Number(await browser.sessions.getTabValue(tabId, LAST_ACTIVATED_KEY));
+    stored = await browser.sessions.getTabValue(tabId, LAST_ACTIVATED_KEY);
   } catch (error) {
-    return NaN;
+    // The tab may have closed while its session data was being read.
   }
-}
-
-async function syncTrackedTabs() {
-  const tabs = await browser.tabs.query({});
-  const now = Date.now();
-  await Promise.all(tabs.map((tab) => ensureTabTracked(tab, now)));
+  return lastActivationByTab.get(tabId) ?? Number(stored);
 }
 
 async function closeExpiredTabs() {
   const settings = await getSettings();
   const now = Date.now();
-  const maxAgeMs = settings.timeoutHours * 60 * 60 * 1000;
+  const cutoff = now - settings.timeoutHours * 60 * 60 * 1000;
   const tabs = await browser.tabs.query({});
-  const expiredTabIds = [];
-
-  await Promise.all(tabs.map((tab) => ensureTabTracked(tab, now)));
-
-  for (const tab of tabs) {
-    if (typeof tab.id !== "number" || tab.pinned) {
-      continue;
-    }
-
-    const lastActivatedAt = await getLastActivatedAt(tab.id);
-    const ageMs = now - (Number.isFinite(lastActivatedAt) ? lastActivatedAt : now);
-
-    if (ageMs >= maxAgeMs) {
-      expiredTabIds.push(tab.id);
-    }
-  }
-
-  if (expiredTabIds.length === 0) {
-    return 0;
-  }
-
-  return closeTabs(expiredTabIds);
+  const lastActivations = await Promise.all(tabs.map((tab) => ensureTabTracked(tab, now)));
+  const expiredTabIds = tabs
+    .filter((tab, index) => !tab.pinned && lastActivations[index] <= cutoff)
+    .map((tab) => tab.id);
+  return closeTabs(expiredTabIds, cutoff);
 }
 
-async function closeTabs(tabIds, recheckPinned = false) {
+async function closeTabs(tabIds, cutoff) {
   let closed = 0;
   for (const tabId of tabIds) {
     try {
-      if (recheckPinned && (await browser.tabs.get(tabId)).pinned) {
+      const lastActivatedAt = cutoff === undefined ? undefined : await getLastActivatedAt(tabId);
+      const tab = await browser.tabs.get(tabId);
+      if (tab.pinned) {
         continue;
+      }
+
+      if (cutoff !== undefined) {
+        // An activation can arrive while tabs.get is pending, before its session write completes.
+        const latestActivation = lastActivationByTab.get(tabId) ?? lastActivatedAt;
+        if (!Number.isFinite(latestActivation) || latestActivation > cutoff) {
+          continue;
+        }
       }
 
       await browser.tabs.remove(tabId);
@@ -137,7 +131,13 @@ async function getStatus() {
 }
 
 browser.tabs.onActivated.addListener(({ tabId }) => {
-  setTabTouched(tabId);
+  const now = Date.now();
+  lastActivationByTab.set(tabId, now);
+  setTabTouched(tabId, now);
+});
+
+browser.tabs.onRemoved.addListener((tabId) => {
+  lastActivationByTab.delete(tabId);
 });
 
 browser.tabs.onCreated.addListener((tab) => {
@@ -168,7 +168,7 @@ browser.runtime.onMessage.addListener((message) => {
   }
 
   if (message.type === "close-unpinned" && Array.isArray(message.tabIds)) {
-    return closeTabs(message.tabIds.filter(Number.isInteger), true).then((closedCount) => ({ closedCount }));
+    return closeTabs(message.tabIds.filter(Number.isInteger)).then((closedCount) => ({ closedCount }));
   }
 
   return undefined;
@@ -181,7 +181,6 @@ browser.alarms.onAlarm.addListener((alarm) => {
 });
 
 async function start() {
-  await syncTrackedTabs();
   await closeExpiredTabs();
   await browser.alarms.create(ALARM_NAME, { periodInMinutes: CHECK_INTERVAL_MINUTES });
 }
