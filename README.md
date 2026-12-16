@@ -4,6 +4,8 @@
 
 Arc-style tab closing for Firefox. Closes tabs that have not been activated for a configurable number of hours wall-clock hours, even after the browser has been closed.
 
+[Install Auto Tab Closer from Firefox Add-ons](https://addons.mozilla.org/nl/firefox/addon/autotabcloser/)
+
 ## Behavior
 
 - Default timeout: 12 hours.
